@@ -1,21 +1,21 @@
 from PIL import Image
 from PIL.ExifTags import TAGS, GPSTAGS
 
+EXIF_IFD_ID = 0x8769
+GPS_IFD_ID = 0x8825
+
 
 def _convert_to_degrees(value):
     degrees, minutes, seconds = [float(v) for v in value]
     return degrees + minutes / 60 + seconds / 3600
 
 
-def _get_gps(exif_data):
-    gps_info = exif_data.get("GPSInfo")
-    if not gps_info:
+def _get_gps(gps_ifd):
+    if not gps_ifd:
         return None
 
-    gps = {GPSTAGS.get(k, k): v for k, v in gps_info.items()}
+    gps = {GPSTAGS.get(k, k): v for k, v in gps_ifd.items()}
 
-    lat_ref = gps.get("GPSLatitudeRef", "N")
-    lon_ref = gps.get("GPSLongitudeRef", "E")
     lat = gps.get("GPSLatitude")
     lon = gps.get("GPSLongitude")
 
@@ -24,9 +24,9 @@ def _get_gps(exif_data):
 
     latitude = _convert_to_degrees(lat)
     longitude = _convert_to_degrees(lon)
-    if lat_ref != "N":
+    if gps.get("GPSLatitudeRef", "N") != "N":
         latitude = -latitude
-    if lon_ref != "W":
+    if gps.get("GPSLongitudeRef", "E") != "E":
         longitude = -longitude
 
     return latitude, longitude
@@ -38,17 +38,19 @@ def read_exif(image_path):
     if not raw_exif:
         return None
 
-    exif = {TAGS.get(k, k): v for k, v in raw_exif.items()}
+    base = {TAGS.get(k, k): v for k, v in raw_exif.items()}
+    detailed = {TAGS.get(k, k): v for k, v in raw_exif.get_ifd(EXIF_IFD_ID).items()}
+    gps_ifd = raw_exif.get_ifd(GPS_IFD_ID)
 
     result = {
-        "date": exif.get("DateTimeOriginal") or exif.get("DateTime"),
-        "camera": f"{exif.get('Make', '')} {exif.get('Model', '')}".strip() or None,
+        "date": detailed.get("DateTimeOriginal") or base.get("DateTime"),
+        "camera": f"{base.get('Make', '')} {base.get('Model', '')}".strip() or None,
         "settings": {
-            "iso": exif.get("ISOSpeedRatings"),
-            "f_number": exif.get("FNumber"),
-            "exposure": exif.get("ExposureTime"),
-            "focal_length": exif.get("FocalLength"),
+            "iso": detailed.get("ISOSpeedRatings"),
+            "f_number": detailed.get("FNumber"),
+            "exposure": detailed.get("ExposureTime"),
+            "focal_length": detailed.get("FocalLength"),
         },
-        "gps": _get_gps(exif),
+        "gps": _get_gps(gps_ifd),
     }
     return result
