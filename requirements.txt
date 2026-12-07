@@ -5,3 +5,4 @@ transformers
 torch
 geoclip
 ultralytics
+gradio

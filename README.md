@@ -19,11 +19,20 @@ pip install -r requirements.txt
 python main.py photo.jpg
 ```
 
+### 🖥️ Interface web (recommandé)
+```bash
+pip install -r requirements.txt
+python app.py
+```
+Puis ouvre http://127.0.0.1:7860 — glisse une photo, clique sur Analyser.
+Sur Colab : `python app.py --share` génère un lien public `*.gradio.live`.
+
 ## Structure
 
 | Fichier | Rôle |
 |---|---|
 | `main.py` | Orchestrateur : combine tous les signaux |
+| `app.py` | 🖥️ Interface web (gradio) : glisser-déposer une photo → résultats + carte |
 | `photo_detect/exif_reader.py` | Phase 1 : date + GPS depuis les métadonnées |
 | `photo_detect/geocode.py` | Coordonnées → adresse + carte HTML |
 | `photo_detect/content_analyzer.py` | Phase 2 : scène/saison/moment via CLIP |
