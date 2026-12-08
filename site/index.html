@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Photo Detect IA — Où et quand cette photo a-t-elle été prise ?</title>
+<meta name="description" content="IA qui analyse une photo et estime où et quand elle a été prise : EXIF, GPS, CLIP, GeoCLIP.">
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg2: #111a33;
+    --card: #151f3d;
+    --border: #26345e;
+    --text: #e8ecf8;
+    --muted: #9aa7c7;
+    --accent: #5b8cff;
+    --accent2: #8f6bff;
+    --green: #34d399;
+    --radius: 16px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(11,16,32,.85);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav {
+    max-width: 1080px; margin: 0 auto; padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .logo { font-weight: 700; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+  .nav a.link { color: var(--muted); font-size: .95rem; }
+  .nav a.link:hover { color: var(--text); }
+
+  .hero {
+    max-width: 1080px; margin: 0 auto; padding: 72px 24px 48px;
+    text-align: center;
+  }
+  .badge {
+    display: inline-block; padding: 5px 14px; border-radius: 999px;
+    border: 1px solid var(--border); color: var(--muted); font-size: .85rem;
+    margin-bottom: 20px;
+  }
+  .hero h1 {
+    font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.15;
+    background: linear-gradient(90deg, #fff, #9db8ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p.sub {
+    max-width: 640px; margin: 18px auto 32px; color: var(--muted); font-size: 1.1rem;
+  }
+  .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; padding: 13px 26px; border-radius: 12px;
+    font-weight: 600; font-size: 1rem; border: 1px solid transparent;
+  }
+  .btn-primary {
+    background: linear-gradient(90deg, var(--accent), var(--accent2)); color: #fff;
+    box-shadow: 0 8px 24px rgba(91,140,255,.35);
+  }
+  .btn-primary:hover { transform: translateY(-1px); text-decoration: none; }
+  .btn-ghost { border-color: var(--border); color: var(--text); }
+  .btn-ghost:hover { border-color: var(--accent); text-decoration: none; }
+
+  section { max-width: 1080px; margin: 0 auto; padding: 48px 24px; }
+  h2 { font-size: 1.7rem; margin-bottom: 8px; }
+  .section-sub { color: var(--muted); margin-bottom: 28px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 22px;
+  }
+  .card h3 { font-size: 1.05rem; margin-bottom: 8px; }
+  .card p { color: var(--muted); font-size: .95rem; }
+  .icon {
+    width: 42px; height: 42px; border-radius: 10px; display: flex;
+    align-items: center; justify-content: center; font-size: 1.3rem;
+    background: rgba(91,140,255,.15); margin-bottom: 12px;
+  }
+
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; counter-reset: step; }
+  .step { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; }
+  .step::before {
+    counter-increment: step; content: counter(step);
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    font-weight: 700; margin-bottom: 12px;
+  }
+  .step h3 { font-size: 1rem; margin-bottom: 6px; }
+  .step p { color: var(--muted); font-size: .92rem; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; }
+  tr:last-child td { border-bottom: none; }
+  .tag {
+    display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem;
+    border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+  }
+  .tag-free { color: var(--green); border-color: rgba(52,211,153,.4); }
+  .table-wrap { overflow-x: auto; }
+  .cat { margin-bottom: 36px; }
+  .cat h3 { font-size: 1.15rem; margin-bottom: 14px; }
+
+  .faq details {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px 20px; margin-bottom: 12px;
+  }
+  .faq summary { cursor: pointer; font-weight: 600; }
+  .faq p { color: var(--muted); margin-top: 10px; font-size: .95rem; }
+
+  .note {
+    background: rgba(91,140,255,.08); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px 20px; color: var(--muted); font-size: .92rem;
+  }
+
+  footer {
+    border-top: 1px solid var(--border); margin-top: 40px;
+    padding: 28px 24px; text-align: center; color: var(--muted); font-size: .9rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <nav class="nav">
+    <span class="logo">📸 Photo Detect IA</span>
+    <div>
+      <a class="link" href="#comment">Comment ça marche</a>
+      &nbsp;·&nbsp;
+      <a class="link" href="#ias">Les IA</a>
+      &nbsp;·&nbsp;
+      <a class="link" href="https://github.com/nilshazouard-tech/IA-image-">GitHub</a>
+    </div>
+  </nav>
+</header>
+
+<main>
+  <div class="hero">
+    <span class="badge">✨ 100 % gratuit · tourne sur Google Colab sans GPU</span>
+    <h1>Où et quand cette photo<br>a-t-elle été prise ?</h1>
+    <p class="sub">
+      Glisse une photo : l'IA lit ses métadonnées (EXIF), convertit le GPS en adresse,
+      et si tout a été effacé, elle <strong>devine le lieu à partir des pixels seuls</strong> —
+      puis affiche le tout sur une carte interactive.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="https://colab.research.google.com/github/nilshazouard-tech/IA-image-/blob/main/notebook/photo_detect_colab.ipynb" target="_blank" rel="noopener">🚀 Analyser une photo maintenant</a>
+      <a class="btn btn-ghost" href="https://github.com/nilshazouard-tech/IA-image-" target="_blank" rel="noopener">Voir le code sur GitHub</a>
+    </div>
+  </div>
+
+  <section id="comment">
+    <h2>Comment ça marche</h2>
+    <p class="section-sub">Quatre signaux combinés, du plus fiable au plus estimé.</p>
+    <div class="steps">
+      <div class="step">
+        <h3>Métadonnées EXIF</h3>
+        <p>Date, heure, appareil, réglages et coordonnées GPS exactes enregistrées par le téléphone ou l'appareil photo.</p>
+      </div>
+      <div class="step">
+        <h3>Géolocalisation par IA</h3>
+        <p>GeoCLIP a appris sur des millions de photos géolocalisées : il prédit latitude et longitude à partir de l'image seule.</p>
+      </div>
+      <div class="step">
+        <h3>Analyse du contenu</h3>
+        <p>CLIP identifie la scène, la saison et le moment de la journée pour estimer la période, même sans métadonnées.</p>
+      </div>
+      <div class="step">
+        <h3>Carte et adresse</h3>
+        <p>Les coordonnées sont converties en adresse lisible et affichées sur une carte interactive OpenStreetMap.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="grid">
+      <div class="card">
+        <div class="icon">🎯</div>
+        <h3>Deux niveaux de confiance</h3>
+        <p>🟢 Position exacte quand le GPS est présent, 🟡 estimation honnête quand l'IA déduit le lieu des pixels.</p>
+      </div>
+      <div class="card">
+        <div class="icon">💻</div>
+        <h3>Pas besoin de gros PC</h3>
+        <p>Tout tourne gratuitement sur Google Colab ou Kaggle. Ton ordinateur ne fait qu'afficher le navigateur.</p>
+      </div>
+      <div class="card">
+        <div class="icon">🔒</div>
+        <h3>Tes photos restent les tiennes</h3>
+        <p>L'analyse se fait dans ta session Colab. Aucune photo n'est stockée sur ce site.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="ias">
+    <h2>Les IA spécialisées dans ce domaine</h2>
+    <p class="section-sub">Géolocalisation d'images, datation, recherche inversée et vérification : le panorama complet.</p>
+
+    <div class="cat">
+      <h3>🌍 Géolocalisation d'images par IA (open source)</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>Outil</th><th>Ce qu'elle fait</th><th>Accès</th></tr>
+        <tr><td><strong>GeoCLIP</strong></td><td>Prédiction de coordonnées GPS à partir des pixels (utilisée dans ce projet)</td><td><span class="tag tag-free">Gratuit · open source</span></td></tr>
+        <tr><td><strong>PIGEON / PIGEOTTO</strong></td><td>Modèle de Stanford, état de l'art, localise à ~25 km en moyenne sur des photos de rue</td><td><span class="tag">Recherche / papier</span></td></tr>
+        <tr><td><strong>StreetCLIP</strong></td><td>Variante de CLIP entraînée sur Street View, spécialisée en géolocalisation zéro-shot</td><td><span class="tag tag-free">Gratuit · Hugging Face</span></td></tr>
+        <tr><td><strong>PlaNet / CPlaNet</strong></td><td>Les pionniers : classification de la Terre en cellules géographiques</td><td><span class="tag">Recherche / papier</span></td></tr>
+        <tr><td><strong>Translocator</strong></td><td>Architecture Transformer pour la géolocalisation d'images</td><td><span class="tag">Recherche / papier</span></td></tr>
+        <tr><td><strong>img2location</strong></td><td>Outil open source qui combine plusieurs modèles de géolocalisation</td><td><span class="tag tag-free">Gratuit · GitHub</span></td></tr>
+      </table>
+      </div>
+    </div>
+
+    <div class="cat">
+      <h3>🏢 Géolocalisation par IA (services en ligne)</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>Outil</th><th>Ce qu'il fait</th><th>Accès</th></tr>
+        <tr><td><strong>GeoSpy</strong></td><td>Géolocalisation automatique d'une photo par IA, avec carte</td><td><span class="tag">Freemium</span></td></tr>
+        <tr><td><strong>Picarta</strong></td><td>Prédiction du lieu, du pays et de la ville d'une photo par IA</td><td><span class="tag">Freemium</span></td></tr>
+        <tr><td><strong>Google Gemini / ChatGPT-4o</strong></td><td>Estimation approximative du lieu en analysant l'image et en raisonnant sur les indices visuels</td><td><span class="tag">Freemium</span></td></tr>
+      </table>
+      </div>
+    </div>
+
+    <div class="cat">
+      <h3>🔎 Recherche d'image inversée (retrouver l'origine)</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>Outil</th><th>Ce qu'il fait</th><th>Accès</th></tr>
+        <tr><td><strong>Google Lens</strong></td><td>Retrouve où une photo a été publiée, identifie monuments et lieux</td><td><span class="tag tag-free">Gratuit</span></td></tr>
+        <tr><td><strong>Yandex Images</strong></td><td>La plus performante pour retrouver des visages et des photos réutilisées</td><td><span class="tag tag-free">Gratuit</span></td></tr>
+        <tr><td><strong>TinEye</strong></td><td>Trouve la <em>première</em> publication d'une image → utile pour la datation</td><td><span class="tag tag-free">Gratuit</span></td></tr>
+        <tr><td><strong>Bing Visual Search</strong></td><td>Recherche visuelle alternative de Microsoft</td><td><span class="tag tag-free">Gratuit</span></td></tr>
+      </table>
+      </div>
+    </div>
+
+    <div class="cat">
+      <h3>🧾 Métadonnées et analyse forensique</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>Outil</th><th>Ce qu'il fait</th><th>Accès</th></tr>
+        <tr><td><strong>ExifTool</strong></td><td>La référence absolue pour lire TOUTES les métadonnées d'une photo</td><td><span class="tag tag-free">Gratuit · open source</span></td></tr>
+        <tr><td><strong>Jeffrey's EXIF Viewer</strong></td><td>Lecteur EXIF en ligne, sans installation</td><td><span class="tag tag-free">Gratuit</span></td></tr>
+        <tr><td><strong>FotoForensics</strong></td><td>Détecte les retouches et manipulations (analyse ELA)</td><td><span class="tag tag-free">Gratuit</span></td></tr>
+        <tr><td><strong>Forensically</strong></td><td>Boîte à outils d'analyse d'images : clones, bruit, niveaux</td><td><span class="tag tag-free">Gratuit</span></td></tr>
+        <tr><td><strong>InVID / WeVerify</strong></td><td>Plugin de vérification utilisé par les journalistes (images et vidéos)</td><td><span class="tag tag-free">Gratuit</span></td></tr>
+        <tr><td><strong>SunCalc</strong></td><td>Calcule la position du soleil → dater et localiser via les ombres</td><td><span class="tag tag-free">Gratuit</span></td></tr>
+      </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq">
+    <h2>Questions fréquentes</h2>
+    <details>
+      <summary>Pourquoi l'IA ne trouve pas toujours le lieu exact ?</summary>
+      <p>GeoCLIP estime le lieu à partir des pixels : sur une plage ou une forêt, plusieurs régions se ressemblent. Sur des photos de rue reconnaissables, la précision est bien meilleure. L'EXIF GPS, lui, reste exact au mètre près — d'où l'intérêt de combiner les signaux.</p>
+    </details>
+    <details>
+      <summary>Les réseaux sociaux effacent-ils vraiment les métadonnées ?</summary>
+      <p>Oui. WhatsApp, Instagram, X, Facebook suppriment quasi systématiquement l'EXIF lors du téléversement. Une photo reçue via ces plateformes doit passer par l'IA visuelle.</p>
+    </details>
+    <details>
+      <summary>Est-ce légal ?</summary>
+      <p>Analyser des métadonnées ou estimer un lieu est légal. Ce qui est encadré : l'identification de personnes (RGPD) et l'usage des résultats pour surveiller ou harceler. Utilise l'outil de manière responsable.</p>
+    </details>
+  </section>
+
+  <section>
+    <div class="note">
+      ⚠️ <strong>Utilisation responsable :</strong> cet outil est destiné à la vérification d'informations,
+      à la recherche et à l'analyse de tes propres photos. Ne l'utilise pas pour localiser des personnes
+      à leur insu.
+    </div>
+  </section>
+</main>
+
+<footer>
+  📸 <strong>Photo Detect IA</strong> · open source sur
+  <a href="https://github.com/nilshazouard-tech/IA-image-">GitHub</a>
+  · propulsé par GeoCLIP, CLIP et OpenStreetMap
+</footer>
+
+</body>
+</html>

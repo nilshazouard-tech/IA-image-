@@ -127,22 +127,47 @@ def analyze(image_path, use_ai=True):
     return "\n".join(lines), map_html
 
 
+CUSTOM_CSS = """
+.gradio-container {max-width: 1000px !important; margin: 0 auto !important;}
+header {display: none !important;}
+footer {display: none !important;}
+#hero {text-align: center; padding: 8px 0 4px;}
+#hero h1 {
+    background: linear-gradient(90deg, #5b8cff, #8f6bff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+#hero p {opacity: .75; font-size: 1rem;}
+"""
+
+
+GRADIO_MAJOR = int(gr.__version__.split(".")[0])
+
+
 def build():
-    with gr.Blocks(title="Photo Detect IA") as demo:
+    blocks_kwargs = {"title": "Photo Detect IA"}
+    if GRADIO_MAJOR < 6:
+        blocks_kwargs["theme"] = gr.themes.Soft()
+        blocks_kwargs["css"] = CUSTOM_CSS
+    with gr.Blocks(**blocks_kwargs) as demo:
         gr.Markdown(
             "# 📸 Photo Detect IA\n"
             "Glisse une photo : je te dis **quand** elle a été prise (EXIF) et **où**"
-            " (GPS exact, ou estimation IA à partir des pixels)."
+            " (GPS exact, ou estimation IA à partir des pixels).",
+            elem_id="hero",
         )
         with gr.Row():
             with gr.Column(scale=1):
                 image_input = gr.Image(type="filepath", label="Ta photo", height=300)
                 use_ai = gr.Checkbox(value=True, label="Utiliser l'IA si pas de GPS (plus lent au premier lancement)")
-                analyze_btn = gr.Button("🔍 Analyser", variant="primary")
+                analyze_btn = gr.Button("🔍 Analyser", variant="primary", size="lg")
             with gr.Column(scale=1):
                 results = gr.Markdown("Les résultats apparaîtront ici.")
         with gr.Row():
             map_view = gr.HTML(label="Carte")
+        gr.Markdown(
+            "⚠️ *Utilisation responsable : vérification d'informations et analyse de tes propres photos."
+            " Ne localise pas des personnes à leur insu.*",
+        )
         analyze_btn.click(analyze, inputs=[image_input, use_ai], outputs=[results, map_view])
     return demo
 
@@ -154,4 +179,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     demo = build()
-    demo.launch(share=args.share, server_port=args.port)
+    launch_kwargs = {}
+    if GRADIO_MAJOR >= 6:
+        launch_kwargs["theme"] = gr.themes.Soft()
+        launch_kwargs["css"] = CUSTOM_CSS
+    demo.launch(share=args.share, server_port=args.port, **launch_kwargs)
