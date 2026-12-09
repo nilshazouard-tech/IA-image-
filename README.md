@@ -22,7 +22,7 @@ python main.py photo.jpg
 ### 🌐 Site vitrine (GitHub Pages)
 
 Le site public du projet est servi depuis `site/index.html` :
-https://nilshazouard-tech.github.io/IA-image-/
+https://xeverinfiniti.github.io/IA-image-/
 (à activer si besoin : `Settings` → `Pages` → `Deploy from branch` → `main` → `/site`)
 
 ### 🖥️ Interface web (recommandé)
