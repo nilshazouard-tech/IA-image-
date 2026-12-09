@@ -99,7 +99,19 @@ def analyze(image_path, use_ai=True):
                 lines.append(f"| {i} | {p['latitude']:.3f} | {p['longitude']:.3f} | {p['confidence']:.4f} |")
             lines.append("")
             best = predictions[0]
-            lines.append(f"**Confiance : 🟡 estimation** (le lieu est déduit des pixels, pas des métadonnées)")
+            total_top5 = sum(p["confidence"] for p in predictions) or 1.0
+            relative = best["confidence"] / total_top5
+            if relative > 0.6:
+                tag = "🟢 forte"
+            elif relative > 0.3:
+                tag = "🟡 moyenne"
+            else:
+                tag = "🔴 faible"
+            lines.append(
+                f"**Confiance : {tag}** · le score brut de GeoCLIP ({best['confidence']:.4f}) est un score "
+                f"de classement parmi ~500 000 positions candidates : une valeur de 1 à 3 % est déjà "
+                f"très au-dessus du hasard (0,0002 %). Ce qui compte, c'est l'écart avec les suivants."
+            )
             try:
                 address = reverse_geocode(best["latitude"], best["longitude"])
                 if address.get("summary"):
