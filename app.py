@@ -93,10 +93,12 @@ def analyze(image_path, use_ai=True):
             predictions = get_geolocator().predict(image_path, top_k=5)
             lines.append("## 🌍 Lieu estimé par l'IA (GeoCLIP)")
             lines.append("")
-            lines.append("| # | Latitude | Longitude | Score |")
+            lines.append("| # | Latitude | Longitude | Probabilité |")
             lines.append("|---|---|---|---|")
             for i, p in enumerate(predictions, 1):
-                lines.append(f"| {i} | {p['latitude']:.3f} | {p['longitude']:.3f} | {p['confidence']:.4f} |")
+                lines.append(
+                    f"| {i} | {p['latitude']:.3f} | {p['longitude']:.3f} | {p['confidence']*100:.2f} % |"
+                )
             lines.append("")
             best = predictions[0]
             total_top5 = sum(p["confidence"] for p in predictions) or 1.0
@@ -108,9 +110,9 @@ def analyze(image_path, use_ai=True):
             else:
                 tag = "🔴 faible"
             lines.append(
-                f"**Confiance : {tag}** · le score brut de GeoCLIP ({best['confidence']:.4f}) est un score "
-                f"de classement parmi ~500 000 positions candidates : une valeur de 1 à 3 % est déjà "
-                f"très au-dessus du hasard (0,0002 %). Ce qui compte, c'est l'écart avec les suivants."
+                f"**Confiance : {tag} ({relative*100:.0f} % du poids des 5 meilleures)** · la probabilité brute "
+                f"({best['confidence']*100:.2f} %) se répartit entre ~500 000 positions candidates : "
+                f"1 à 3 % est déjà très au-dessus du hasard (0,0002 %)."
             )
             try:
                 address = reverse_geocode(best["latitude"], best["longitude"])
