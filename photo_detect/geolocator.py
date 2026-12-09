@@ -5,8 +5,20 @@ class Geolocator:
         self.model = GeoCLIP()
 
     def predict(self, image_path, top_k=5):
-        results = self.model.predict(image_path, top_k=top_k)
+        result = self.model.predict(image_path, top_k=top_k)
+
+        if isinstance(result, tuple) and len(result) == 2:
+            gps_batch, scores = result
+            return [
+                {
+                    "latitude": float(gps[0]),
+                    "longitude": float(gps[1]),
+                    "confidence": float(score),
+                }
+                for gps, score in zip(gps_batch, scores)
+            ]
+
         return [
-            {"latitude": lat, "longitude": lon, "confidence": score}
-            for lat, lon, score in results
+            {"latitude": float(lat), "longitude": float(lon), "confidence": float(score)}
+            for lat, lon, score in result
         ]
