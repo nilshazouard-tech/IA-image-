@@ -29,7 +29,12 @@ def get_analyzer():
 
 
 def build_map_html(lat, lon, label):
-    location_map = folium.Map(location=[lat, lon], zoom_start=13)
+    location_map = folium.Map(
+        location=[lat, lon],
+        zoom_start=13,
+        tiles="Esri WorldStreetMap",
+        attr="Tiles © Esri",
+    )
     folium.Marker([lat, lon], popup=label).add_to(location_map)
     return location_map._repr_html_()
 

@@ -35,7 +35,12 @@ def reverse_geocode(latitude, longitude):
 def build_map(latitude, longitude, label="Photo", output="map.html"):
     import folium
 
-    location_map = folium.Map(location=[latitude, longitude], zoom_start=14)
+    location_map = folium.Map(
+        location=[latitude, longitude],
+        zoom_start=14,
+        tiles="Esri WorldStreetMap",
+        attr="Tiles © Esri",
+    )
     folium.Marker(
         [latitude, longitude],
         popup=label,
