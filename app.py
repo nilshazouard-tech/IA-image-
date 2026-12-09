@@ -5,9 +5,12 @@ import gradio as gr
 
 from photo_detect.exif_reader import read_exif
 from photo_detect.geocode import reverse_geocode
+from photo_detect.credibility import photo_credibility, aggregate_credibility
 
 _geolocator = None
 _analyzer = None
+
+MAX_PHOTOS = 10
 
 
 def get_geolocator():
@@ -28,14 +31,21 @@ def get_analyzer():
     return _analyzer
 
 
-def build_map_html(lat, lon, label):
+def build_map_html(points, title="Positions"):
+    if not points:
+        return ""
     location_map = folium.Map(
-        location=[lat, lon],
-        zoom_start=13,
+        location=[points[0]["lat"], points[0]["lon"]],
+        zoom_start=6 if len(points) > 1 else 13,
         tiles="Esri WorldStreetMap",
         attr="Tiles © Esri",
     )
-    folium.Marker([lat, lon], popup=label).add_to(location_map)
+    for point in points:
+        folium.Marker(
+            [point["lat"], point["lon"]],
+            popup=f"{point['label']} ({point['weight']} %)",
+            tooltip=point["label"],
+        ).add_to(location_map)
     return location_map._repr_html_()
 
 
@@ -51,12 +61,10 @@ def format_settings(settings):
     return " · ".join(rows)
 
 
-def analyze(image_path, use_ai=True):
-    if not image_path:
-        return "📸 **Glisse une photo pour commencer.**", ""
-
-    lines = ["## 📄 Résultats", ""]
-    map_html = ""
+def analyze_photo(image_path, use_ai=True):
+    lines = [f"### 📷 `{image_path.split('/')[-1]}`", ""]
+    position = None
+    map_points = []
 
     exif = read_exif(image_path)
 
@@ -71,6 +79,7 @@ def analyze(image_path, use_ai=True):
 
         if exif.get("gps"):
             lat, lon = exif["gps"]
+            position = (lat, lon)
             lines.append(f"📍 **Position exacte (EXIF GPS) :** `{lat:.5f}, {lon:.5f}`")
             try:
                 address = reverse_geocode(lat, lon)
@@ -78,18 +87,26 @@ def analyze(image_path, use_ai=True):
                     lines.append(f"🗺️ **Adresse :** {address['summary']}")
             except Exception as error:
                 lines.append(f"🗺️ *Adresse indisponible ({error})*")
+            map_points.append({"lat": lat, "lon": lon, "label": "EXIF GPS", "weight": 98})
             lines.append("")
             lines.append("**Confiance : 🟢 élevée** (coordonnées enregistrées par l'appareil)")
-            map_html = build_map_html(lat, lon, image_path)
-            return "\n".join(lines), map_html
+            return {
+                "lines": lines,
+                "position": position,
+                "credibility": photo_credibility(exif),
+                "map_points": map_points,
+                "has_gps": True,
+            }
 
     if not exif:
         lines.append("⚠️ **Aucune métadonnée EXIF** (typique d'une photo passée par WhatsApp, Instagram, Telegram ou un screenshot).")
         lines.append("")
 
+    predictions = None
+    content = None
+
     if use_ai:
         try:
-            lines.append("🤖 *Analyse IA en cours… (peut prendre 2 à 5 min au premier lancement)*")
             predictions = get_geolocator().predict(image_path, top_k=5)
             lines.append("## 🌍 Lieu estimé par l'IA (GeoCLIP)")
             lines.append("")
@@ -99,28 +116,21 @@ def analyze(image_path, use_ai=True):
                 lines.append(
                     f"| {i} | {p['latitude']:.3f} | {p['longitude']:.3f} | {p['confidence']*100:.2f} % |"
                 )
-            lines.append("")
             best = predictions[0]
-            total_top5 = sum(p["confidence"] for p in predictions) or 1.0
-            relative = best["confidence"] / total_top5
-            if relative > 0.6:
-                tag = "🟢 forte"
-            elif relative > 0.3:
-                tag = "🟡 moyenne"
-            else:
-                tag = "🔴 faible"
-            lines.append(
-                f"**Confiance : {tag} ({relative*100:.0f} % du poids des 5 meilleures)** · la probabilité brute "
-                f"({best['confidence']*100:.2f} %) se répartit entre ~500 000 positions candidates : "
-                f"1 à 3 % est déjà très au-dessus du hasard (0,0002 %)."
-            )
+            position = (best["latitude"], best["longitude"])
+            map_points.append({
+                "lat": best["latitude"],
+                "lon": best["longitude"],
+                "label": "Prédiction IA",
+                "weight": round(best["confidence"] * 100, 2),
+            })
+
             try:
                 address = reverse_geocode(best["latitude"], best["longitude"])
                 if address.get("summary"):
                     lines.append(f"🗺️ **Zone la plus probable :** {address['summary']}")
             except Exception:
                 pass
-            map_html = build_map_html(best["latitude"], best["longitude"], "Prédiction IA")
 
             try:
                 content = get_analyzer().analyze(image_path)
@@ -132,18 +142,65 @@ def analyze(image_path, use_ai=True):
                 lines.append(f"- **Scène :** {scene}")
                 lines.append(f"- **Saison :** {saison} ({score_saison:.0%})")
                 lines.append(f"- **Moment de la journée :** {moment} ({score_moment:.0%})")
-                if not exif or not exif.get("date"):
-                    lines.append(f"- 💡 *Combinés, ces indices donnent une idée de la période sans métadonnées.*")
             except Exception as error:
                 lines.append(f"\n*Analyse CLIP indisponible : {error}*")
         except Exception as error:
             lines.append(f"❌ **Erreur IA :** {error}")
-            lines.append("")
-            lines.append("*Relance avec l'IA décochée pour l'analyse EXIF seule.*")
     else:
         lines.append("ℹ️ *Analyse IA désactivée : coche « Utiliser l'IA » pour estimer le lieu depuis les pixels.*")
 
-    return "\n".join(lines), map_html
+    if not exif or not exif.get("date"):
+        lines.append("")
+        lines.append("*💡 Sans métadonnées, la date reste inconnue : seuls les indices visuels (saison, ombres) donnent une idée de la période.*")
+
+    return {
+        "lines": lines,
+        "position": position,
+        "credibility": photo_credibility(exif, predictions, content),
+        "map_points": map_points,
+        "has_gps": False,
+    }
+
+
+def analyze(image_paths, use_ai=True):
+    if not image_paths:
+        return "📸 **Glisse une ou plusieurs photos pour commencer.**", ""
+
+    paths = image_paths if isinstance(image_paths, list) else [image_paths]
+    paths = paths[:MAX_PHOTOS]
+
+    results = []
+    for path in paths:
+        results.append(analyze_photo(path, use_ai=use_ai))
+
+    scores = [r["credibility"] for r in results]
+    positions = [r["position"] for r in results if r["position"]]
+    credibility, label = aggregate_credibility(scores, positions)
+
+    summary = ["## 🧾 Verdict global", ""]
+    summary.append(f"**Crédibilité de l'information : {credibility} / 100 → {label}**")
+    summary.append("")
+    summary.append("| Photo | Crédibilité | Source |")
+    summary.append("|---|---|---|")
+    for path, r in zip(paths, results):
+        source = "EXIF GPS" if r["has_gps"] else "IA visuelle"
+        summary.append(f"| `{path.split('/')[-1]}` | {r['credibility']} / 100 | {source} |")
+    summary.append("")
+    summary.append(
+        "💡 *Plus tu fournis de photos prises au même endroit, plus le score monte : chaque photo concordante ajoute un bonus de cohérence. Des photos dispersées font baisser le verdict.*"
+    )
+
+    details = ["---", ""]
+    for r in results:
+        details.extend(r["lines"])
+        details.append("")
+
+    map_points = []
+    for r in results:
+        map_points.extend(r["map_points"])
+    map_html = build_map_html(map_points)
+
+    return "\n".join(summary + details), map_html
 
 
 CUSTOM_CSS = """
@@ -158,7 +215,6 @@ footer {display: none !important;}
 #hero p {opacity: .75; font-size: 1rem;}
 """
 
-
 GRADIO_MAJOR = int(gr.__version__.split(".")[0])
 
 
@@ -170,13 +226,17 @@ def build():
     with gr.Blocks(**blocks_kwargs) as demo:
         gr.Markdown(
             "# 📸 Photo Detect IA\n"
-            "Glisse une photo : je te dis **quand** elle a été prise (EXIF) et **où**"
-            " (GPS exact, ou estimation IA à partir des pixels).",
+            "Glisse une ou plusieurs photos : je te dis **quand** elles ont été prises (EXIF) et **où**"
+            " (GPS exact, ou estimation IA à partir des pixels), avec un **score de crédibilité**"
+            " qui augmente quand plusieurs photos concordent.",
             elem_id="hero",
         )
         with gr.Row():
             with gr.Column(scale=1):
-                image_input = gr.Image(type="filepath", label="Ta photo", height=300)
+                images_input = gr.Files(
+                    file_types=["image"],
+                    label=f"Tes photos (jusqu'à {MAX_PHOTOS} — plusieurs = meilleure crédibilité)",
+                )
                 use_ai = gr.Checkbox(value=True, label="Utiliser l'IA si pas de GPS (plus lent au premier lancement)")
                 analyze_btn = gr.Button("🔍 Analyser", variant="primary", size="lg")
             with gr.Column(scale=1):
@@ -187,7 +247,7 @@ def build():
             "⚠️ *Utilisation responsable : vérification d'informations et analyse de tes propres photos."
             " Ne localise pas des personnes à leur insu.*",
         )
-        analyze_btn.click(analyze, inputs=[image_input, use_ai], outputs=[results, map_view])
+        analyze_btn.click(analyze, inputs=[images_input, use_ai], outputs=[results, map_view])
     return demo
 
 
